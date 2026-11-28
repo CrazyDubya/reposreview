@@ -18,7 +18,9 @@ const app = express();
 const PORT = 3000;
 
 // Middleware
-app.use(cors());
+// Local dashboard only: accept browser requests from localhost origins, not any website.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+app.use(cors({ origin: (origin, cb) => cb(null, !origin || LOCAL_ORIGIN.test(origin)) }));
 app.use(express.json({ limit: '50mb' })); // Increased for bulk repo data
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -49,7 +51,7 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`\n🚀 API Server running on http://localhost:${PORT}`);
   console.log('\nAvailable endpoints:');
   console.log('  GET  /health');
