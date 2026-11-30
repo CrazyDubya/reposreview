@@ -4,11 +4,9 @@
  */
 
 const express = require('express');
-const { exec } = require('child_process');
-const { promisify } = require('util');
 const fs = require('fs').promises;
 const path = require('path');
-const execAsync = promisify(exec);
+const { execFileAsync, ident, pathArg } = require('../utils/safe_exec');
 
 const router = express.Router();
 
@@ -35,7 +33,7 @@ router.post('/clone-and-deploy', async (req, res) => {
     const tempDir = `/tmp/clone-${Date.now()}`;
 
     // Step 1: Clone repository
-    await execAsync(`gh repo clone ${repo} ${tempDir}`);
+    await execFileAsync('gh', ['repo', 'clone', ident(repo, 'repo'), tempDir]);
 
     // Step 2: Detect deployment type
     let deploymentType = deploy_type;
@@ -48,21 +46,24 @@ router.post('/clone-and-deploy', async (req, res) => {
     let deploymentMessage = '';
 
     if (deploymentType === 'container') {
-      const cmd = `wrangler deploy --dockerfile ${path.join(tempDir, 'Dockerfile')} --name ${project_name}`;
-      const { stdout } = await execAsync(cmd, { cwd: tempDir });
+      const { stdout } = await execFileAsync(
+        'wrangler', ['deploy', '--dockerfile', path.join(tempDir, 'Dockerfile'), '--name', ident(project_name, 'project_name')],
+        { cwd: tempDir }
+      );
       const urlMatch = stdout.match(/https:\/\/[^\s]+/);
       deploymentUrl = urlMatch ? urlMatch[0] : null;
       deploymentMessage = 'Cloned and deployed as Cloudflare Container';
     } else {
-      const cmd = `wrangler pages deploy ${tempDir} --project-name ${project_name}`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await execFileAsync('wrangler', [
+        'pages', 'deploy', tempDir, '--project-name', ident(project_name, 'project_name')
+      ]);
       const urlMatch = stdout.match(/https:\/\/[^\s]+/);
       deploymentUrl = urlMatch ? urlMatch[0] : null;
       deploymentMessage = 'Cloned and deployed to Cloudflare Pages';
     }
 
     // Step 4: Cleanup temporary directory
-    await execAsync(`rm -rf ${tempDir}`);
+    await fs.rm(tempDir, { recursive: true, force: true });
 
     res.json({
       success: true,
@@ -71,7 +72,7 @@ router.post('/clone-and-deploy', async (req, res) => {
       url: deploymentUrl
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 

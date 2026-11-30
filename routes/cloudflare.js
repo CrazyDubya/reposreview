@@ -4,11 +4,9 @@
  */
 
 const express = require('express');
-const { exec } = require('child_process');
-const { promisify } = require('util');
 const fs = require('fs').promises;
 const path = require('path');
-const execAsync = promisify(exec);
+const { execFileAsync, ident, pathArg } = require('../utils/safe_exec');
 
 const router = express.Router();
 
@@ -41,31 +39,34 @@ async function detectDeploymentType(directory) {
 // Cloudflare Pages Operations
 router.get('/projects', async (_req, res) => {
   try {
-    const { stdout } = await execAsync('wrangler pages project list --format json');
+    const { stdout } = await execFileAsync('wrangler', ['pages', 'project', 'list', '--format', 'json']);
     const projects = JSON.parse(stdout || '[]');
     res.json({ success: true, data: projects });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
 router.post('/project/create', async (req, res) => {
   try {
     const { name, production_branch = 'main' } = req.body;
-    await execAsync(
-      `wrangler pages project create ${name} --production-branch ${production_branch}`
-    );
+    await execFileAsync('wrangler', [
+      'pages', 'project', 'create', ident(name, 'name'),
+      '--production-branch', ident(production_branch, 'production_branch')
+    ]);
     res.json({ success: true, message: 'Cloudflare Pages project created successfully' });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
 router.post('/deploy', async (req, res) => {
   try {
     const { directory, project_name, branch = 'main' } = req.body;
-    const cmd = `wrangler pages deploy ${directory} --project-name ${project_name} --branch ${branch}`;
-    const { stdout } = await execAsync(cmd);
+    const { stdout } = await execFileAsync('wrangler', [
+      'pages', 'deploy', pathArg(directory, 'directory'),
+      '--project-name', ident(project_name, 'project_name'), '--branch', ident(branch, 'branch')
+    ]);
     const urlMatch = stdout.match(/https:\/\/[^\s]+/);
     const deploymentUrl = urlMatch ? urlMatch[0] : null;
 
@@ -75,18 +76,18 @@ router.post('/deploy', async (req, res) => {
       url: deploymentUrl
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
 // Cloudflare Container Operations (NEW 2025)
 router.get('/container/list', async (_req, res) => {
   try {
-    const { stdout } = await execAsync('wrangler deployments list --format json');
+    const { stdout } = await execFileAsync('wrangler', ['deployments', 'list', '--format', 'json']);
     const containers = JSON.parse(stdout || '[]');
     res.json({ success: true, data: containers });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
@@ -99,8 +100,10 @@ router.post('/container/deploy', async (req, res) => {
     await fs.access(dockerfilePath);
 
     // Build and deploy container
-    const cmd = `wrangler deploy --dockerfile ${dockerfilePath} --name ${name}`;
-    const { stdout } = await execAsync(cmd, { cwd: directory });
+    const { stdout } = await execFileAsync(
+      'wrangler', ['deploy', '--dockerfile', pathArg(dockerfilePath, 'dockerfile'), '--name', ident(name, 'name')],
+      { cwd: directory }
+    );
 
     const urlMatch = stdout.match(/https:\/\/[^\s]+/);
     const deploymentUrl = urlMatch ? urlMatch[0] : null;
@@ -111,7 +114,7 @@ router.post('/container/deploy', async (req, res) => {
       url: deploymentUrl
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
@@ -123,8 +126,10 @@ router.post('/deploy/auto', async (req, res) => {
 
     if (deploymentType === 'container') {
       // Deploy as container
-      const cmd = `wrangler deploy --dockerfile ${path.join(directory, 'Dockerfile')} --name ${name}`;
-      const { stdout } = await execAsync(cmd, { cwd: directory });
+      const { stdout } = await execFileAsync(
+        'wrangler', ['deploy', '--dockerfile', path.join(pathArg(directory, 'directory'), 'Dockerfile'), '--name', ident(name, 'name')],
+        { cwd: directory }
+      );
       const urlMatch = stdout.match(/https:\/\/[^\s]+/);
 
       res.json({
@@ -135,8 +140,9 @@ router.post('/deploy/auto', async (req, res) => {
       });
     } else {
       // Deploy as static site
-      const cmd = `wrangler pages deploy ${directory} --project-name ${name}`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await execFileAsync('wrangler', [
+        'pages', 'deploy', pathArg(directory, 'directory'), '--project-name', ident(name, 'name')
+      ]);
       const urlMatch = stdout.match(/https:\/\/[^\s]+/);
 
       res.json({
@@ -147,7 +153,7 @@ router.post('/deploy/auto', async (req, res) => {
       });
     }
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.status || 500).json({ success: false, error: error.message });
   }
 });
 
