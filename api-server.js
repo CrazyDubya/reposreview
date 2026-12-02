@@ -15,7 +15,7 @@ const combinedRoutes = require('./routes/combined');
 const analysisRoutes = require('./routes/analysis');
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 // Middleware
 // Local dashboard only: accept browser requests from localhost origins, not any website.
