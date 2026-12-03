@@ -13,12 +13,12 @@ fs.mkdirSync(bin);
 for (const name of ['gh', 'wrangler']) {
   fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/calls.log"\n`, { mode: 0o755 });
 }
-const PORT = 3000;
+const PORT = 3100 + Math.floor(Math.random()*500);
 let server;
 
 test.before(async () => {
   server = spawn('node', [path.join(__dirname, '..', 'api-server.js')], {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir },
+    env: { ...process.env, PORT: String(PORT), PATH: `${bin}:${process.env.PATH}`, HOME: dir },
     stdio: 'ignore'
   });
   for (let i = 0; i < 50; i++) {
